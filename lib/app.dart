@@ -1,5 +1,7 @@
 import 'package:chat_app_stream/pages/channel_list_page.dart';
 import 'package:chat_app_stream/pages/channel_page.dart';
+import 'package:chat_app_stream/pages/home_screen.dart';
+import 'package:chat_app_stream/pages/login_page.dart';
 import 'package:flutter/material.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 
@@ -18,17 +20,18 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      builder: (context, widget) {
-        return StreamChat(
-          client: client,
-          child: widget,
-        );
-      },
-      home: StreamChannel(
-        channel: channel,
-        child: const ChannelListPage(),
-        // child: const ChannelPage(),
-      ),
+      home: LoginPage(client: client, channel: channel),
+      // builder: (context, widget) {
+      //   return StreamChat(
+      //     client: client,
+      //     child: widget,
+      //   );
+      // },
+      // home: StreamChannel(
+      //   channel: channel,
+      //   child: const ChannelListPage(),
+      //   // child: const ChannelPage(),
+      // ),
     );
   }
 }
