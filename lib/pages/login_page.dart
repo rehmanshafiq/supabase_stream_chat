@@ -1,4 +1,5 @@
 import 'package:chat_app_stream/pages/home_screen.dart';
+import 'package:chat_app_stream/pages/register_page.dart';
 import 'package:flutter/material.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -52,6 +53,21 @@ class _LoginPageState extends State<LoginPage> {
               login();
             },
             child: Text('Login'),
+          ),
+          SizedBox(height: 16.0),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => RegisterPage(
+                    client: widget.client,
+                    channel: widget.channel,
+                  ),
+                ),
+              );
+            },
+            child: const Text("Don't have an account? Register"),
           ),
         ],
       ),
