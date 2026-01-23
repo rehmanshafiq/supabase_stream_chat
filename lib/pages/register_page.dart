@@ -1,107 +1,132 @@
-import 'package:chat_app_stream/pages/home_screen.dart';
-import 'package:chat_app_stream/pages/login_page.dart';
 import 'package:flutter/material.dart';
-import 'package:stream_chat_flutter/stream_chat_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/auth_service.dart';
+import 'home_screen.dart';
+import 'login_page.dart';
 
 class RegisterPage extends StatefulWidget {
-  final StreamChatClient client;
-  final Channel channel;
-
-  const RegisterPage({super.key, required this.client,
-    required this.channel,});
+  const RegisterPage({super.key});
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _authService = AuthService();
+  bool _isLoading = false;
+  String? _errorMessage;
 
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
-  bool isLoading = false;
-  final supabase = Supabase.instance.client;
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _register() async {
+    if (_emailController.text.isEmpty || _passwordController.text.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter email and password';
+      });
+      return;
+    }
+
+    if (_passwordController.text.length < 6) {
+      setState(() {
+        _errorMessage = 'Password must be at least 6 characters';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await _authService.signUpAndConnectStream(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+            (route) => false,
+      );
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Registration failed: ${e.toString()}';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Register Page'),
+        title: const Text('Register'),
       ),
-      body: ListView(
-        padding: EdgeInsets.all(16.0),
-        children: [
-          TextFormField(
-            controller: emailController,
-            decoration: InputDecoration(
-              labelText: 'Email',
-              border: OutlineInputBorder(),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextFormField(
+              controller: _emailController,
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
             ),
-          ),
-          SizedBox(height: 16.0),
-          TextFormField(
-            controller: passwordController,
-            decoration: InputDecoration(
-              labelText: 'Email',
-              border: OutlineInputBorder(),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _passwordController,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                border: OutlineInputBorder(),
+              ),
+              obscureText: true,
             ),
-          ),
-          SizedBox(height: 16.0),
-          isLoading ? Center(child: CircularProgressIndicator()) :
-          ElevatedButton(
-            onPressed: () {
-              register();
-            },
-            child: Text('Register'),
-          ),
-          SizedBox(height: 16.0),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => LoginPage(
-                    client: widget.client,
-                    channel: widget.channel,
-                  ),
+            const SizedBox(height: 8),
+            if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8.0),
+                child: Text(
+                  _errorMessage!,
+                  style: const TextStyle(color: Colors.red),
                 ),
-              );
-            },
-            child: Text('Already have an account? Login' ),
-          ),
-        ],
+              ),
+            const SizedBox(height: 16),
+            _isLoading
+                ? const CircularProgressIndicator()
+                : ElevatedButton(
+              onPressed: _register,
+              child: const Text('Register'),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LoginPage()),
+                );
+              },
+              child: const Text('Already have an account? Login'),
+            ),
+          ],
+        ),
       ),
     );
-  }
-
-  register() async {
-    setState(() {
-      isLoading = true;
-    });
-    try {
-      final result = await supabase.auth.signUp(
-        email: emailController.text,
-        password: passwordController.text,
-      );
-      if (result.user != null && result.session != null) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(
-            builder: (context) => HomeScreen(
-              client: widget.client,
-              channel: widget.channel,
-            ),
-          ), (route) => false,
-        );
-      } else {
-        print('Login failed');
-      }
-    } catch (e) {
-      print('Login error: ${e.toString()}');
-    } finally {
-      setState(() {
-        isLoading = false;
-      });
-    }
   }
 }
