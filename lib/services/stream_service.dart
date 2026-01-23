@@ -26,65 +26,6 @@ class StreamService {
   }
 
   /// Fetch Stream token from Supabase Edge Function
-  // Future<String> fetchStreamToken() async {
-  //   final supabase = Supabase.instance.client;
-  //   final session = supabase.auth.currentSession;
-  //
-  //   if (session == null) {
-  //     throw Exception('No active Supabase session');
-  //   }
-  //
-  //   try {
-  //     print('=== Fetching Stream Token ===');
-  //     print('User ID: ${session.user.id}');
-  //     print('User Email: ${session.user.email}');
-  //     print('Session exists: true');
-  //     print('Access token exists: ${session.accessToken.isNotEmpty}');
-  //     print('Access token length: ${session.accessToken.length}');
-  //
-  //     // Add a small delay to ensure session is stable
-  //     await Future.delayed(const Duration(milliseconds: 500));
-  //
-  //     print('Calling Edge Function...');
-  //
-  //     // Use Supabase Functions.invoke with proper method
-  //     final response = await supabase.functions.invoke(
-  //       'generate-stream-token',
-  //       method: HttpMethod.post,
-  //     );
-  //
-  //     print('Response received');
-  //     print('Status: ${response.status}');
-  //     print('Data: ${response.data}');
-  //
-  //     if (response.status != 200) {
-  //       throw Exception(
-  //           'Failed to fetch Stream token. Status: ${response.status}, '
-  //               'Data: ${response.data}'
-  //       );
-  //     }
-  //
-  //     if (response.data == null) {
-  //       throw Exception('No data in response');
-  //     }
-  //
-  //     final data = response.data as Map<String, dynamic>;
-  //
-  //     if (data['token'] == null) {
-  //       throw Exception('No token in response data: $data');
-  //     }
-  //
-  //     print('Token received successfully!');
-  //     return data['token'] as String;
-  //
-  //   } catch (e, stackTrace) {
-  //     print('=== ERROR in fetchStreamToken ===');
-  //     print('Error: $e');
-  //     print('StackTrace: $stackTrace');
-  //     rethrow;
-  //   }
-  // }
-
   Future<String> fetchStreamToken() async {
     final supabase = Supabase.instance.client;
     final session = supabase.auth.currentSession;
@@ -93,35 +34,41 @@ class StreamService {
       throw Exception('No active Supabase session');
     }
 
-    final response = await supabase.functions.invoke(
-      'generate-stream-token',
-      method: HttpMethod.post,
-      headers: {
-        'Authorization': 'Bearer ${session.accessToken}',
-      },
-    );
+    try {
+      print('=== Fetching Stream Token ===');
+      print('User ID: ${session.user.id}');
 
-    if (response.status != 200) {
-      throw Exception(
-        'Failed to fetch Stream token. '
-            'Status: ${response.status}, Data: ${response.data}',
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      final response = await supabase.functions.invoke(
+        'generate-stream-token',
+        method: HttpMethod.post,
       );
-    }
 
-    final data = response.data;
-    if (data is! Map<String, dynamic>) {
-      throw Exception('Unexpected response format: $data');
-    }
+      print('Response status: ${response.status}');
 
-    final token = data['token'];
-    if (token is! String || token.isEmpty) {
-      throw Exception('Invalid Stream token received');
-    }
+      if (response.status != 200) {
+        throw Exception('Failed to fetch Stream token. Status: ${response.status}');
+      }
 
-    return token;
+      if (response.data == null) {
+        throw Exception('No data in response');
+      }
+
+      final data = response.data as Map<String, dynamic>;
+
+      if (data['token'] == null) {
+        throw Exception('No token in response data');
+      }
+
+      print('Token received successfully!');
+      return data['token'] as String;
+
+    } catch (e) {
+      print('Error in fetchStreamToken: $e');
+      rethrow;
+    }
   }
-
-
 
   /// Connect user to Stream Chat
   Future<void> connectUser({
@@ -160,22 +107,50 @@ class StreamService {
       throw Exception('StreamChatClient not initialized');
     }
 
-    // Create deterministic channel ID (sorted user IDs)
-    final members = [currentUserId, otherUserId]..sort();
-    final channelId = members.join('-');
+    try {
+      print('Looking for existing channel between $currentUserId and $otherUserId');
 
-    final channel = _client!.channel(
-      'messaging',
-      id: channelId,
-      extraData: {
-        'members': members,
-      },
-    );
+      // First, try to find an existing channel between these two users
+      final filter = Filter.and([
+        Filter.equal('type', 'messaging'),
+        Filter.in_('members', [currentUserId, otherUserId]),
+      ]);
 
-    // Watch will create the channel if it doesn't exist
-    await channel.watch();
+      // Query channels and await the first result from the stream
+      final channelsStream = _client!.queryChannels(
+        filter: filter,
+        // sortOptions: [const SortOption('last_message_at')],
+        paginationParams: const PaginationParams(limit: 1),
+      );
 
-    return channel;
+      // Get the first list emitted from the stream
+      final channelsList = await channelsStream.first;
+
+      if (channelsList.isNotEmpty) {
+        print('Found existing channel: ${channelsList.first.id}');
+        return channelsList.first;
+      }
+
+      print('No existing channel found, creating new one');
+
+      // Create new channel without specifying ID (Stream will auto-generate)
+      final channel = _client!.channel(
+        'messaging',
+        extraData: {
+          'members': [currentUserId, otherUserId],
+        },
+      );
+
+      // Watch will create the channel with the specified members
+      await channel.watch();
+
+      print('New channel created: ${channel.id}');
+
+      return channel;
+    } catch (e) {
+      print('Error in createOrGetChannel: $e');
+      rethrow;
+    }
   }
 
   /// Get all users except current user
@@ -187,12 +162,13 @@ class StreamService {
     try {
       final response = await _client!.queryUsers(
         filter: Filter.notEqual('id', currentUserId),
-        sort: [SortOption('name')],
+        sort: [const SortOption('name')],
       );
 
       return response.users;
     } catch (e) {
-      throw Exception('Error fetching users: $e');
+      print('Error fetching users: $e');
+      rethrow;
     }
   }
 
