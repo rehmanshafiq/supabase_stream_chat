@@ -15,7 +15,12 @@ class ChannelPage extends StatelessWidget {
           Expanded(
             child: StreamMessageListView(),
           ),
-          StreamMessageInput(),
+          StreamMessageInput(
+            showCommandsButton: false,
+            actionsBuilder: (context, actions) {
+              return const <Widget>[];
+            },
+          )
         ],
       ),
     );
