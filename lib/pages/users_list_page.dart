@@ -17,7 +17,6 @@ class _UsersListPageState extends State<UsersListPage> {
   bool _isLoading = true;
   String? _errorMessage;
 
-  // Selection state
   bool _isSelectionMode = false;
   final Set<String> _selectedUserIds = {};
 
@@ -91,7 +90,6 @@ class _UsersListPageState extends State<UsersListPage> {
         builder: (_) => CreateGroupPage(selectedUsers: selectedUsers),
       ),
     ).then((_) {
-      // Reset selection after returning
       _cancelSelection();
     });
   }
@@ -102,7 +100,6 @@ class _UsersListPageState extends State<UsersListPage> {
       return;
     }
 
-    // Show loading indicator
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -129,10 +126,8 @@ class _UsersListPageState extends State<UsersListPage> {
 
       if (!mounted) return;
 
-      // Remove loading dialog
       Navigator.of(context).pop();
 
-      // Navigate to chat
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => StreamChannel(
@@ -146,10 +141,8 @@ class _UsersListPageState extends State<UsersListPage> {
 
       if (!mounted) return;
 
-      // Remove loading dialog
       Navigator.of(context).pop();
 
-      // Show error
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error starting chat: $e'),

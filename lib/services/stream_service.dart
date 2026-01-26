@@ -19,7 +19,6 @@ class StreamService {
 
   bool get isInitialized => _client != null;
 
-  /// Initialize Stream client (call once at app startup)
   void initialize(String apiKey) {
     if (_client != null) return;
 
@@ -29,7 +28,6 @@ class StreamService {
     );
   }
 
-  /// Fetch Stream token from Supabase Edge Function
   Future<String> fetchStreamToken() async {
     final supabase = Supabase.instance.client;
     final session = supabase.auth.currentSession;
@@ -50,7 +48,6 @@ class StreamService {
     return (response.data as Map<String, dynamic>)['token'] as String;
   }
 
-  /// Connect authenticated user to Stream
   Future<void> connectUser({
     required String userId,
     required String token,
@@ -77,9 +74,6 @@ class StreamService {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // ✅ FIXED: TRUE 1-TO-1 CHANNEL (NO GROUP COLLISION)
-  // ---------------------------------------------------------------------------
   Future<Channel> createOrGetOneToOneChannel({
     required String currentUserId,
     required String otherUserId,
@@ -103,9 +97,6 @@ class StreamService {
     return channel;
   }
 
-  // ---------------------------------------------------------------------------
-  // GROUP CHAT (UNCHANGED – ALREADY CORRECT)
-  // ---------------------------------------------------------------------------
   Future<Channel> createGroupChannel({
     required String groupName,
     required List<String> memberIds,
@@ -126,7 +117,6 @@ class StreamService {
     return channel;
   }
 
-  /// Fetch all users except current
   Future<List<User>> fetchUsers(String currentUserId) async {
     if (_client == null) {
       throw Exception('StreamChatClient not initialized');
@@ -140,14 +130,12 @@ class StreamService {
     return response.users;
   }
 
-  /// Disconnect user
   Future<void> disconnect() async {
     if (_client != null && _client!.state.currentUser != null) {
       await _client!.disconnectUser();
     }
   }
 
-  /// Dispose client
   void dispose() {
     _client?.dispose();
     _client = null;

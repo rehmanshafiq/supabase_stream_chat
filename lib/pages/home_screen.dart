@@ -27,7 +27,6 @@ class _HomeScreenState extends State<HomeScreen> {
         Filter.equal('type', 'messaging'),
         Filter.in_('members', [currentUser!.id]),
       ]),
-      // sort: const [SortOption('last_message_at')],
       limit: 20,
     );
   }

@@ -66,7 +66,6 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
 
       if (!mounted) return;
 
-      // Navigate to the new group chat, removing all previous routes
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => StreamChannel(
@@ -74,7 +73,7 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
             child: const ChannelPage(),
           ),
         ),
-            (route) => route.isFirst, // Keep only the first route (home)
+            (route) => route.isFirst,
       );
     } catch (e) {
       print('Error creating group: $e');
@@ -154,7 +153,6 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
               itemCount: widget.selectedUsers.length + 1,
               itemBuilder: (context, index) {
                 if (index == 0) {
-                  // Current user
                   final currentUser = _streamService.client.state.currentUser;
                   return ListTile(
                     leading: CircleAvatar(
