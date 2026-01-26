@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
@@ -10,15 +12,17 @@ class StreamService {
 
   StreamChatClient get client {
     if (_client == null) {
-      throw Exception('StreamChatClient not initialized. Call initialize() first.');
+      throw Exception('StreamChatClient not initialized');
     }
     return _client!;
   }
 
   bool get isInitialized => _client != null;
 
-  /// Initialize Stream Chat client (call once at app startup)
+  /// Initialize Stream client (call once at app startup)
   void initialize(String apiKey) {
+    if (_client != null) return;
+
     _client = StreamChatClient(
       apiKey,
       logLevel: Level.INFO,
@@ -34,43 +38,19 @@ class StreamService {
       throw Exception('No active Supabase session');
     }
 
-    try {
-      print('=== Fetching Stream Token ===');
-      print('User ID: ${session.user.id}');
+    final response = await supabase.functions.invoke(
+      'generate-stream-token',
+      method: HttpMethod.post,
+    );
 
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      final response = await supabase.functions.invoke(
-        'generate-stream-token',
-        method: HttpMethod.post,
-      );
-
-      print('Response status: ${response.status}');
-
-      if (response.status != 200) {
-        throw Exception('Failed to fetch Stream token. Status: ${response.status}');
-      }
-
-      if (response.data == null) {
-        throw Exception('No data in response');
-      }
-
-      final data = response.data as Map<String, dynamic>;
-
-      if (data['token'] == null) {
-        throw Exception('No token in response data');
-      }
-
-      print('Token received successfully!');
-      return data['token'] as String;
-
-    } catch (e) {
-      print('Error in fetchStreamToken: $e');
-      rethrow;
+    if (response.status != 200 || response.data == null) {
+      throw Exception('Failed to fetch Stream token');
     }
+
+    return (response.data as Map<String, dynamic>)['token'] as String;
   }
 
-  /// Connect user to Stream Chat
+  /// Connect authenticated user to Stream
   Future<void> connectUser({
     required String userId,
     required String token,
@@ -82,7 +62,6 @@ class StreamService {
       throw Exception('StreamChatClient not initialized');
     }
 
-    // Disconnect existing user if any
     if (_client!.state.currentUser != null) {
       await _client!.disconnectUser();
     }
@@ -98,78 +77,67 @@ class StreamService {
     );
   }
 
-  /// Create or get existing 1-to-1 channel
-  Future<Channel> createOrGetChannel({
-    required String otherUserId,
+  // ---------------------------------------------------------------------------
+  // ✅ FIXED: TRUE 1-TO-1 CHANNEL (NO GROUP COLLISION)
+  // ---------------------------------------------------------------------------
+  Future<Channel> createOrGetOneToOneChannel({
     required String currentUserId,
+    required String otherUserId,
   }) async {
     if (_client == null) {
       throw Exception('StreamChatClient not initialized');
     }
 
-    try {
-      print('Looking for existing channel between $currentUserId and $otherUserId');
+    final channelId = _oneToOneChannelId(currentUserId, otherUserId);
 
-      // First, try to find an existing channel between these two users
-      final filter = Filter.and([
-        Filter.equal('type', 'messaging'),
-        Filter.in_('members', [currentUserId, otherUserId]),
-      ]);
+    final channel = _client!.channel(
+      'messaging',
+      id: channelId,
+      extraData: {
+        'members': [currentUserId, otherUserId],
+        'distinct': true,
+      },
+    );
 
-      // Query channels and await the first result from the stream
-      final channelsStream = _client!.queryChannels(
-        filter: filter,
-        // sortOptions: [const SortOption('last_message_at')],
-        paginationParams: const PaginationParams(limit: 1),
-      );
-
-      // Get the first list emitted from the stream
-      final channelsList = await channelsStream.first;
-
-      if (channelsList.isNotEmpty) {
-        print('Found existing channel: ${channelsList.first.id}');
-        return channelsList.first;
-      }
-
-      print('No existing channel found, creating new one');
-
-      // Create new channel without specifying ID (Stream will auto-generate)
-      final channel = _client!.channel(
-        'messaging',
-        extraData: {
-          'members': [currentUserId, otherUserId],
-        },
-      );
-
-      // Watch will create the channel with the specified members
-      await channel.watch();
-
-      print('New channel created: ${channel.id}');
-
-      return channel;
-    } catch (e) {
-      print('Error in createOrGetChannel: $e');
-      rethrow;
-    }
+    await channel.watch();
+    return channel;
   }
 
-  /// Get all users except current user
+  // ---------------------------------------------------------------------------
+  // GROUP CHAT (UNCHANGED – ALREADY CORRECT)
+  // ---------------------------------------------------------------------------
+  Future<Channel> createGroupChannel({
+    required String groupName,
+    required List<String> memberIds,
+  }) async {
+    if (_client == null) {
+      throw Exception('StreamChatClient not initialized');
+    }
+
+    final channel = _client!.channel(
+      'messaging',
+      extraData: {
+        'name': groupName,
+        'members': memberIds,
+      },
+    );
+
+    await channel.watch();
+    return channel;
+  }
+
+  /// Fetch all users except current
   Future<List<User>> fetchUsers(String currentUserId) async {
     if (_client == null) {
       throw Exception('StreamChatClient not initialized');
     }
 
-    try {
-      final response = await _client!.queryUsers(
-        filter: Filter.notEqual('id', currentUserId),
-        sort: [const SortOption('name')],
-      );
+    final response = await _client!.queryUsers(
+      filter: Filter.notEqual('id', currentUserId),
+      sort: [const SortOption('name')],
+    );
 
-      return response.users;
-    } catch (e) {
-      print('Error fetching users: $e');
-      rethrow;
-    }
+    return response.users;
   }
 
   /// Disconnect user
@@ -184,4 +152,13 @@ class StreamService {
     _client?.dispose();
     _client = null;
   }
+
+  String _oneToOneChannelId(String userA, String userB) {
+    final sorted = [userA, userB]..sort();
+    final raw = '${sorted[0]}_${sorted[1]}';
+
+    // SHA-1 → 40 chars (well under 64)
+    return sha1.convert(utf8.encode(raw)).toString();
+  }
+
 }

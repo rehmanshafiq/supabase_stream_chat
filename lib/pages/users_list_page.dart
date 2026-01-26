@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import '../services/stream_service.dart';
 import 'channel_page.dart';
+import 'create_group_page.dart';
 
 class UsersListPage extends StatefulWidget {
   const UsersListPage({super.key});
@@ -15,6 +16,10 @@ class _UsersListPageState extends State<UsersListPage> {
   List<User>? _users;
   bool _isLoading = true;
   String? _errorMessage;
+
+  // Selection state
+  bool _isSelectionMode = false;
+  final Set<String> _selectedUserIds = {};
 
   @override
   void initState() {
@@ -47,7 +52,56 @@ class _UsersListPageState extends State<UsersListPage> {
     }
   }
 
+  void _toggleSelection(String userId) {
+    setState(() {
+      if (_selectedUserIds.contains(userId)) {
+        _selectedUserIds.remove(userId);
+        if (_selectedUserIds.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _selectedUserIds.add(userId);
+      }
+    });
+  }
+
+  void _enterSelectionMode(String userId) {
+    setState(() {
+      _isSelectionMode = true;
+      _selectedUserIds.add(userId);
+    });
+  }
+
+  void _cancelSelection() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedUserIds.clear();
+    });
+  }
+
+  void _createGroupChat() {
+    if (_selectedUserIds.isEmpty) return;
+
+    final selectedUsers = _users!
+        .where((user) => _selectedUserIds.contains(user.id))
+        .toList();
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CreateGroupPage(selectedUsers: selectedUsers),
+      ),
+    ).then((_) {
+      // Reset selection after returning
+      _cancelSelection();
+    });
+  }
+
   Future<void> _startChat(User user) async {
+    if (_isSelectionMode) {
+      _toggleSelection(user.id);
+      return;
+    }
+
     // Show loading indicator
     showDialog(
       context: context,
@@ -66,9 +120,9 @@ class _UsersListPageState extends State<UsersListPage> {
 
       print('Starting chat with user: ${user.id}');
 
-      final channel = await _streamService.createOrGetChannel(
-        otherUserId: user.id,
+      final channel = await _streamService.createOrGetOneToOneChannel(
         currentUserId: currentUserId,
+        otherUserId: user.id,
       );
 
       print('Channel created successfully');
@@ -110,18 +164,35 @@ class _UsersListPageState extends State<UsersListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select User'),
+        leading: _isSelectionMode
+            ? IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: _cancelSelection,
+        )
+            : null,
+        title: Text(_isSelectionMode
+            ? '${_selectedUserIds.length} selected'
+            : 'Select User'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              setState(() {
-                _isLoading = true;
-                _errorMessage = null;
-              });
-              _loadUsers();
-            },
-          ),
+          if (_isSelectionMode)
+            IconButton(
+              icon: const Icon(Icons.check),
+              onPressed: _selectedUserIds.length >= 2
+                  ? _createGroupChat
+                  : null,
+              tooltip: 'Create Group',
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                setState(() {
+                  _isLoading = true;
+                  _errorMessage = null;
+                });
+                _loadUsers();
+              },
+            ),
         ],
       ),
       body: _isLoading
@@ -175,21 +246,69 @@ class _UsersListPageState extends State<UsersListPage> {
         itemCount: _users!.length,
         itemBuilder: (context, index) {
           final user = _users![index];
+          final isSelected = _selectedUserIds.contains(user.id);
+
           return ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).primaryColor,
-              child: Text(
-                (user.name ?? user.id).substring(0, 1).toUpperCase(),
-                style: const TextStyle(color: Colors.white),
-              ),
+            selected: isSelected,
+            selectedTileColor: Theme.of(context).primaryColor.withOpacity(0.1),
+            leading: Stack(
+              children: [
+                CircleAvatar(
+                  backgroundColor: Theme.of(context).primaryColor,
+                  child: Text(
+                    (user.name ?? user.id).substring(0, 1).toUpperCase(),
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+                if (_isSelectionMode)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Colors.green
+                            : Colors.grey[300],
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 2,
+                        ),
+                      ),
+                      child: isSelected
+                          ? const Icon(
+                        Icons.check,
+                        size: 12,
+                        color: Colors.white,
+                      )
+                          : null,
+                    ),
+                  ),
+              ],
             ),
             title: Text(user.name ?? user.id),
             subtitle: Text(user.extraData['email'] as String? ?? ''),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            trailing: _isSelectionMode
+                ? null
+                : const Icon(Icons.arrow_forward_ios, size: 16),
             onTap: () => _startChat(user),
+            onLongPress: () {
+              if (!_isSelectionMode) {
+                _enterSelectionMode(user.id);
+              }
+            },
           );
         },
       ),
+      floatingActionButton: _isSelectionMode && _selectedUserIds.length >= 2
+          ? FloatingActionButton.extended(
+        onPressed: _createGroupChat,
+        icon: const Icon(Icons.group_add),
+        label: Text('Create Group (${_selectedUserIds.length})'),
+      )
+          : null,
     );
   }
 }
